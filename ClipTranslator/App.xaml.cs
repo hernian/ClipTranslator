@@ -1,0 +1,48 @@
+﻿using System.Windows;
+using ClipTranslator.Infrastructure;
+using ClipTranslator.Presentation.View;
+using ClipTranslator.Presentation.ViewModel;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ClipTranslator
+{
+    /// <summary>
+    /// Interaction logic for App.xaml
+    /// </summary>
+    public partial class App : Application
+    {
+        private static IServiceProvider ConfigureServiceProvider()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton<IAppPathProvider, AppPathProvider>();
+            services.AddSingleton<IClipboardService, ClipboardService>();
+            services.AddSingleton<IGeminiService, GeminiService>();
+            services.AddSingleton<MainViewModel>();
+            return services.BuildServiceProvider();
+        }
+
+        private TagLogger _logger = new(nameof(App));
+
+        private void Application_Startup(object sender, StartupEventArgs e)
+        {
+            var serviceProvider = ConfigureServiceProvider();
+            var appPathProvider = serviceProvider.GetRequiredService<IAppPathProvider>();
+            TagLogger.Initialize(appPathProvider);
+            _logger.Information("ClipTranlator started.");
+            _logger.Debug($"{nameof(Application_Startup)} started");
+
+            var viewModel = serviceProvider.GetRequiredService<MainViewModel>();
+            var mainWindow = new MainWindow();
+            mainWindow.DataContext = viewModel;
+            mainWindow.Show();
+            _logger.Debug($"{nameof(Application_Startup)} ends");
+        }
+
+        private void Application_Exit(object sender, ExitEventArgs e)
+        {
+            _logger.Information("ClopTranslator ended.");
+            TagLogger.CloseAndFlush();
+        }
+    }
+
+}
