@@ -21,10 +21,12 @@ namespace ClipTranslator.Presentation.ViewModel
 
         private readonly TagLogger _logger = new(nameof(MainViewModel));
         private readonly IGeminiService _geminiService;
+        private readonly IHotkeyService _hotkeyService;
 
-        public MainViewModel(IGeminiService geminiService)
+        public MainViewModel(IGeminiService geminiService, IHotkeyService hotkeyService)
         {
             _geminiService = geminiService;
+            _hotkeyService = hotkeyService;
             this.Text = string.Empty;
             this.LanguageItems = [
                 new LanguageItem("日本語", "日本語"),

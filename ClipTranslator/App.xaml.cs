@@ -17,7 +17,11 @@ namespace ClipTranslator
             services.AddSingleton<IAppPathProvider, AppPathProvider>();
             services.AddSingleton<IClipboardService, ClipboardService>();
             services.AddSingleton<IGeminiService, GeminiService>();
+            services.AddSingleton<HotkeyService>();
+            services.AddSingleton<IHotkeyService>(sp => sp.GetRequiredService<HotkeyService>());
+            services.AddSingleton<IHotkeyViewService>(sp => sp.GetRequiredService<HotkeyService>());
             services.AddSingleton<MainViewModel>();
+            services.AddSingleton<MainWindow>();
             return services.BuildServiceProvider();
         }
 
@@ -32,9 +36,10 @@ namespace ClipTranslator
             _logger.Debug($"{nameof(Application_Startup)} started");
 
             var viewModel = serviceProvider.GetRequiredService<MainViewModel>();
-            var mainWindow = new MainWindow();
+            var mainWindow = serviceProvider.GetRequiredService<MainWindow>();
             mainWindow.DataContext = viewModel;
             mainWindow.Show();
+            mainWindow.InitializeHotkey();
             _logger.Debug($"{nameof(Application_Startup)} ends");
         }
 

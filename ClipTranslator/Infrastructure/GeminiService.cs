@@ -17,8 +17,8 @@ namespace ClipTranslator.Infrastructure
         private readonly TagLogger _logger = new(nameof(GeminiService));
         private readonly IAppPathProvider _appPathProvider;
         private IPlaywright? _playwright;
+        private bool _browserDisconnected;
         private IBrowser? _browser;
-        private IBrowserContext? _context;
 
         public GeminiService(IAppPathProvider appPathProvider)
         {
@@ -36,8 +36,24 @@ namespace ClipTranslator.Infrastructure
             {
                 _playwright = await Playwright.CreateAsync();
             }
-            if (_context is null)
+            if (_browserDisconnected)
             {
+                if (_browser is not null)
+                {
+                    try
+                    {
+                        await _browser.DisposeAsync();
+                    }
+                    catch
+                    {
+                        // クリーンアップ処理中の例外なので無視する
+                    }
+                    _browser = null;
+                }
+            }
+            if (_browser is null)
+            {
+                _browserDisconnected = false;
                 var profilePath = _appPathProvider.GetPath(PathDefinitions.CHROME_PROFILE);
                 var activePortPath = Path.Combine(profilePath, "DevToolsActivePort");
                 File.Delete(activePortPath);
@@ -45,12 +61,13 @@ namespace ClipTranslator.Infrastructure
                 var cdpEndpoint = await ReadCDPEndpointAsync(activePortPath, tw, ct);
                 _logger.Debug($"Chrome debugging endpoint: {cdpEndpoint}");
                 _browser = await ConnectCDPAsync(cdpEndpoint, tw, ct);
-                _context = _browser.Contexts[0];
+                _browser.Disconnected += Browser_Disconnected;
             }
-            var page = _context.Pages.FirstOrDefault();
+            var context = _browser.Contexts[0];
+            var page = context.Pages.FirstOrDefault();
             if (page is null)
             {
-                page = await _context.WaitForPageAsync();
+                page = await context.WaitForPageAsync();
             }
             var pageGotoOptions = new PageGotoOptions
             {
@@ -66,6 +83,12 @@ namespace ClipTranslator.Infrastructure
             await input.FillAsync(queryText);
             await input.PressAsync("Enter");
             _logger.Debug($"{nameof(TranslateAsync)} ended.");
+        }
+
+        private void Browser_Disconnected(object? sender, IBrowser e)
+        {
+            _logger.Debug($"{nameof(Browser_Disconnected)}");
+            _browserDisconnected = true;
         }
 
         private void StartChrome(string profileDir)
@@ -137,12 +160,6 @@ namespace ClipTranslator.Infrastructure
 
         async ValueTask IAsyncDisposable.DisposeAsync()
         {
-            /*
-            if (_context is not null)
-            {
-                await _context.DisposeAsync();
-                _context = null;
-            }*/
             if (_browser is not null)
             {
                 await _browser.DisposeAsync();

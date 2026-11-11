@@ -32,7 +32,7 @@
         </Grid.Resources>
         <TextBox Grid.Row="0"
                  Grid.Column="0"
-                 Text="{Binding Text}"
+                 Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                  MinLines="3"
                  MaxLines="3"
                  TextWrapping="Wrap"
