@@ -1,7 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using Microsoft.Playwright;
+﻿using Microsoft.Playwright;
+using System.IO;
+using System.Diagnostics;
 
 namespace ClipTranslator.Infrastructure
 {
@@ -11,10 +10,14 @@ namespace ClipTranslator.Infrastructure
     }
     public class GeminiService : IGeminiService
     {
+        private const string CHROME_PATH = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+
         private const string GEMINI_URL = @"https://gemini.google.com/app?hl=ja";
+
         private readonly TagLogger _logger = new(nameof(GeminiService));
         private readonly IAppPathProvider _appPathProvider;
         private IPlaywright? _playwright;
+        private IBrowser? _browser;
         private IBrowserContext? _context;
 
         public GeminiService(IAppPathProvider appPathProvider)
@@ -26,6 +29,8 @@ namespace ClipTranslator.Infrastructure
         public async Task TranslateAsync(string text, string langTo, CancellationToken ct)
         {
             _logger.Debug($"{nameof(TranslateAsync)} started. text: {text}, langTo: {langTo}");
+            const int TIMEOUT_SECS = 10;
+            var tw = new TimeoutWatcher("TranslateAsync", TimeSpan.FromSeconds(TIMEOUT_SECS));
             var queryText = $"以下の文を{langTo}へ翻訳せよ\n{text}";
             if (_playwright is null)
             {
@@ -34,18 +39,13 @@ namespace ClipTranslator.Infrastructure
             if (_context is null)
             {
                 var profilePath = _appPathProvider.GetPath(PathDefinitions.CHROME_PROFILE);
-                var title = Guid.NewGuid().ToString("N");
-                var options = new BrowserTypeLaunchPersistentContextOptions
-                {
-                    Headless = false,
-                    Channel = "chrome",
-                    ViewportSize = ViewportSize.NoViewport,
-                    ChromiumSandbox = true,
-                    Args = [
-                        $"--app=data:text/html,<title>{title}</title>"
-                    ]
-                };
-                _context = await _playwright.Chromium.LaunchPersistentContextAsync(profilePath, options);
+                var activePortPath = Path.Combine(profilePath, "DevToolsActivePort");
+                File.Delete(activePortPath);
+                StartChrome(profilePath);
+                var cdpEndpoint = await ReadCDPEndpointAsync(activePortPath, tw, ct);
+                _logger.Debug($"Chrome debugging endpoint: {cdpEndpoint}");
+                _browser = await ConnectCDPAsync(cdpEndpoint, tw, ct);
+                _context = _browser.Contexts[0];
             }
             var page = _context.Pages.FirstOrDefault();
             if (page is null)
@@ -61,7 +61,6 @@ namespace ClipTranslator.Infrastructure
             {
                 throw new InvalidOperationException($"{nameof(GeminiService)}. Error while going to {GEMINI_URL}");
             }
-            await Task.Delay(100);
             var input = page.Locator(":focus");
             await input.WaitForAsync();
             await input.FillAsync(queryText);
@@ -69,12 +68,85 @@ namespace ClipTranslator.Infrastructure
             _logger.Debug($"{nameof(TranslateAsync)} ended.");
         }
 
+        private void StartChrome(string profileDir)
+        {
+            var spi = new ProcessStartInfo
+            {
+                FileName = CHROME_PATH,
+                Arguments = $"--remote-debugging-port=0 --user-data-dir=\"{profileDir}\"",
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Normal
+            };
+            using var process = Process.Start(spi);
+            if (process == null)
+            {
+                throw new InvalidOperationException($"{nameof(StartChrome)} Faild to start chrome. {CHROME_PATH}");
+            }
+        }
+
+        private async Task<string> ReadCDPEndpointAsync(string devToolsActivePortPath, TimeoutWatcher tw, CancellationToken ct)
+        {
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                tw.ThrowIfTimedOut();
+                try
+                {
+                    if (File.Exists(devToolsActivePortPath))
+                    {
+                        var lines = File.ReadAllLines(devToolsActivePortPath);
+                        if (lines.Length >= 2)
+                        {
+                            var port = lines[0].Trim();
+                            var wsPath = lines[1].Trim();
+                            var cdpEndpoint = $"ws://127.0.0.1:{port}{wsPath}";
+                            return cdpEndpoint;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug(ex, "Exception thrown while ReadActivePortAsync.");
+                }
+                await Task.Delay(100, ct);
+            }
+        }
+
+        private async Task<IBrowser> ConnectCDPAsync(string cdpEndpoint, TimeoutWatcher tw, CancellationToken ct)
+        {
+            if (_playwright is null)
+            {
+                throw new InvalidOperationException("Conditions required to invoke ConnectCDPAsync are not met.");
+            }
+            while (true)
+            {
+                tw.ThrowIfTimedOut();
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var browser = await _playwright.Chromium.ConnectOverCDPAsync(cdpEndpoint);
+                    return browser;
+                }
+                catch
+                {
+                    // エラー前提でリトライするところなので、ログ等は不要
+                }
+                await Task.Delay(100, ct);
+            }
+        }
+
         async ValueTask IAsyncDisposable.DisposeAsync()
         {
+            /*
             if (_context is not null)
             {
                 await _context.DisposeAsync();
                 _context = null;
+            }*/
+            if (_browser is not null)
+            {
+                await _browser.DisposeAsync();
+                _browser = null;
             }
             _playwright?.Dispose();
             _playwright = null;

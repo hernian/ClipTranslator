@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Text;
 using ClipTranslator.Infrastructure;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,11 +10,27 @@ namespace ClipTranslator.Presentation.ViewModel
 {
     public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
+        [ObservableProperty]
+        private string _text;
+
+        [ObservableProperty]
+        private ObservableCollection<LanguageItem> _languageItems;
+
+        [ObservableProperty]
+        private LanguageItem? _selectedLanguageItem;
+
         private readonly TagLogger _logger = new(nameof(MainViewModel));
         private readonly IGeminiService _geminiService;
+
         public MainViewModel(IGeminiService geminiService)
         {
             _geminiService = geminiService;
+            this.Text = string.Empty;
+            this.LanguageItems = [
+                new LanguageItem("日本語", "日本語"),
+                new LanguageItem("英語", "英語")
+                ];
+            this.SelectedLanguageItem = this.LanguageItems[0];
         }
 
         public async ValueTask DisposeAsync()
@@ -22,18 +39,26 @@ namespace ClipTranslator.Presentation.ViewModel
         }
 
         [RelayCommand]
-        private async Task TranslateAsync(string text, CancellationToken ct)
+        private async Task TranslateAsync(string languageTo, CancellationToken ct)
         {
             _logger.Debug($"{nameof(TranslateAsync)} started.");
             try
             {
-                await _geminiService.TranslateAsync("こんにちは", "英語", ct);
+                await _geminiService.TranslateAsync(this.Text, languageTo, ct);
             }
             catch (Exception ex)
             {
                 _logger.Debug(ex, $"Exception thrown in {nameof(TranslateAsync)}");
             }
             _logger.Debug($"{nameof(TranslateAsync)} ended.");
+        }
+
+        [RelayCommand]
+        private async Task UpdateAsync()
+        {
+            _logger.Debug($"{nameof(UpdateAsync)} started.");
+            await Task.Delay(1000);
+            _logger.Debug($"{nameof(UpdateAsync)} ended.");
         }
 
         public async Task CloseAsync()
