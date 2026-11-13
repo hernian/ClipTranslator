@@ -14,6 +14,7 @@ namespace ClipTranslator.Infrastructure
         private const string CHROME_PATH = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
 
         private const string GEMINI_URL = @"https://gemini.google.com/app?hl=ja";
+        private const string CHATGPT_URL = @"https://chatgpt.com/ja-JP/";
 
         private readonly TagLogger _logger = new(nameof(GeminiService));
         private readonly IAppPathProvider _appPathProvider;
@@ -74,10 +75,11 @@ namespace ClipTranslator.Infrastructure
             {
                 WaitUntil = WaitUntilState.Load
             };
-            var response = await page.GotoAsync(GEMINI_URL, pageGotoOptions);
+            var url = CHATGPT_URL;
+            var response = await page.GotoAsync(url, pageGotoOptions);
             if (response is null || !response.Ok)
             {
-                throw new InvalidOperationException($"{nameof(GeminiService)}. Error while going to {GEMINI_URL}");
+                throw new InvalidOperationException($"{nameof(GeminiService)}. Error while going to {url}");
             }
             var input = page.Locator(":focus");
             await input.WaitForAsync();
@@ -163,13 +165,15 @@ namespace ClipTranslator.Infrastructure
         {
             if (_browser is not null)
             {
-                var context = _browser.Contexts[0];
-                var page = context.Pages.FirstOrDefault();
-                if (page is not null)
+                var context = _browser.Contexts.FirstOrDefault();
+                if (context is not null)
                 {
-                    await page.CloseAsync();
+                    var page = context.Pages.FirstOrDefault();
+                    if (page is not null)
+                    {
+                        await page.CloseAsync();
+                    }
                 }
-                await _browser.CloseAsync();
                 await _browser.DisposeAsync();
                 _browser = null;
             }
