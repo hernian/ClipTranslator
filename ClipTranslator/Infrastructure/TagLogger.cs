@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using Serilog;
+using ClipTranslator.Model;
 
 namespace ClipTranslator.Infrastructure
 {

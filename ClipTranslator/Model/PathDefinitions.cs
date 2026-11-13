@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace ClipTranslator.Infrastructure
+﻿namespace ClipTranslator.Model
 {
     public static class PathDefinitions
     {
@@ -10,5 +6,6 @@ namespace ClipTranslator.Infrastructure
         public const string APPLICATION = "ClipTranslator";
         public const string LOG = "Logs";
         public const string CHROME_PROFILE = "ChromeProfile";
+        public const string SETTINGS_FILENAME = "settings.json";
     }
 }

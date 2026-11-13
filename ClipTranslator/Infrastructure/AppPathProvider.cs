@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using ClipTranslator.Model;
 
 namespace ClipTranslator.Infrastructure
 {

@@ -7,6 +7,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using ClipTranslator.Model;
 
 namespace ClipTranslator.Infrastructure
 {

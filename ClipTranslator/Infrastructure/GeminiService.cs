@@ -1,6 +1,7 @@
 ﻿using Microsoft.Playwright;
 using System.IO;
 using System.Diagnostics;
+using ClipTranslator.Model;
 
 namespace ClipTranslator.Infrastructure
 {
@@ -162,6 +163,13 @@ namespace ClipTranslator.Infrastructure
         {
             if (_browser is not null)
             {
+                var context = _browser.Contexts[0];
+                var page = context.Pages.FirstOrDefault();
+                if (page is not null)
+                {
+                    await page.CloseAsync();
+                }
+                await _browser.CloseAsync();
                 await _browser.DisposeAsync();
                 _browser = null;
             }

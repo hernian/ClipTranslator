@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Windows;
+using ClipTranslator.Model;
 
 namespace ClipTranslator.Infrastructure
 {
@@ -21,8 +22,8 @@ namespace ClipTranslator.Infrastructure
     public interface IHotkeyService
     {
         event EventHandler<HotKeyEventArgs>? HotKeyPressed;
-        void RegisterHotKey(int id, Hotkey hotkey);
-        void UnregisterHotKey(int id);
+        void RegisterHotkey(int id, Hotkey hotkey);
+        void UnregisterHotkey(int id);
     }
 
     /// <summary>
@@ -33,8 +34,8 @@ namespace ClipTranslator.Infrastructure
         event EventHandler<HotKeyEventArgs>? HotKeyPressed;
         void SetWindow(Window window);
         bool ProcessWindowMessage(int msg, IntPtr wParam);
-        void RegisterHotKey(int id, Hotkey hotkey);
-        void UnregisterHotKey(int id);
+        void RegisterHotkey(int id, Hotkey hotkey);
+        void UnregisterHotkey(int id);
     }
 
     public class HotkeyService : IHotkeyService, IHotkeyViewService
@@ -45,7 +46,7 @@ namespace ClipTranslator.Infrastructure
         private readonly HashSet<int> _hotKeyIds = new();
         private Window? _window;
 
-        public void RegisterHotKey(int id, Hotkey hotKey)
+        public void RegisterHotkey(int id, Hotkey hotKey)
         {
             if (_window is null)
             {
@@ -55,7 +56,7 @@ namespace ClipTranslator.Infrastructure
             _hotKeyIds.Add(id); // 重複登録は無視される
         }
 
-        public void UnregisterHotKey(int id)
+        public void UnregisterHotkey(int id)
         {
             if (_window is null)
             {

@@ -2,6 +2,7 @@
 using ClipTranslator.Infrastructure;
 using ClipTranslator.Presentation.View;
 using ClipTranslator.Presentation.ViewModel;
+using ClipTranslator.Service;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ClipTranslator
@@ -15,6 +16,12 @@ namespace ClipTranslator
         {
             var services = new ServiceCollection();
             services.AddSingleton<IAppPathProvider, AppPathProvider>();
+            services.AddSingleton<ISettingsService, SettingsService>();
+            services.AddSingleton<AppSettings>(sp =>
+            {
+                var ss = sp.GetRequiredService<ISettingsService>();
+                return ss.Current;
+            });
             services.AddSingleton<IClipboardService, ClipboardService>();
             services.AddSingleton<IGeminiService, GeminiService>();
             services.AddSingleton<HotkeyService>();
@@ -35,11 +42,14 @@ namespace ClipTranslator
             _logger.Information("ClipTranlator started.");
             _logger.Debug($"{nameof(Application_Startup)} started");
 
+            // 誰かがAppSettingsを必要とする前に設定をロードしておく
+            var settingsService = serviceProvider.GetRequiredService<ISettingsService>();
+            settingsService.Load();
+
             var viewModel = serviceProvider.GetRequiredService<MainViewModel>();
             var mainWindow = serviceProvider.GetRequiredService<MainWindow>();
             mainWindow.DataContext = viewModel;
             mainWindow.Show();
-            mainWindow.InitializeHotkey();
             _logger.Debug($"{nameof(Application_Startup)} ends");
         }
 
