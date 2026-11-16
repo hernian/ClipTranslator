@@ -8,6 +8,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="MainWindow" Width="400"
+        Icon="pack://application:,,,/Resources/ClipTranslatorIcon.ico"
         SizeToContent="Height">
     <Grid
         Margin="10,10,10,10">

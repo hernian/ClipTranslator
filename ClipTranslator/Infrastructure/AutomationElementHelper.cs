@@ -1,12 +1,57 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
+using System.Windows.Media.Media3D;
+using static System.Net.Mime.MediaTypeNames;
 
 namespace ClipTranslator.Infrastructure
 {
     public static class AutomationElementHelper
     {
         private static readonly TagLogger _logger = new(nameof(AutomationElementHelper));
+
+        public static ImmutableArray<AutomationElement> GetChachedPathToFocusedElement(IntPtr hWnd)
+        {
+            _logger.Debug($"{nameof(GetChachedPathToFocusedElement)} started.");
+            try
+            {
+                var cacheRequest = new CacheRequest();
+                cacheRequest.Add(AutomationElement.ControlTypeProperty);
+                cacheRequest.Add(AutomationElement.ClassNameProperty);
+                cacheRequest.Add(AutomationElement.NameProperty);
+                cacheRequest.AutomationElementMode = AutomationElementMode.Full;
+                using (cacheRequest.Activate())
+                {
+                    var root = AutomationElement.FromHandle(hWnd);
+                    var focused = AutomationElement.FocusedElement;
+                    if (root is null || focused is null)
+                    {
+                        return ImmutableArray<AutomationElement>.Empty;
+                    }
+                    var path = new List<AutomationElement>();
+                    var walker = TreeWalker.ContentViewWalker;
+                    try
+                    {
+                        for (var current = focused; current is not null; current = walker.GetParent(current, cacheRequest))
+                        {
+                            _logger.Debug($"{current.Cached.ControlType.ProgrammaticName}, {current.Cached.ClassName}, {current.Cached.Name}");
+                            path.Add(current);
+                            if (Automation.Compare(current, root))
+                            {
+                                return path.ToImmutableArray();
+                            }
+                        }
+                    }
+                    catch (ElementNotAvailableException) { }
+                }
+                return ImmutableArray<AutomationElement>.Empty;
+            }
+            finally
+            {
+                _logger.Debug($"{nameof(GetChachedPathToFocusedElement)} ended.");
+            }
+        }
 
         public static string? FindSelectedTextInForegroundWindow()
         {
@@ -55,6 +100,98 @@ namespace ClipTranslator.Infrastructure
                 }
                 catch (ElementNotAvailableException) { }
                 catch (InvalidOperationException) { }
+            }
+            return null;
+        }
+
+        public static async Task SetFocusAsync(AutomationElement element, TimeoutWatcher tw, CancellationToken ct)
+        {
+            while (true)
+            {
+                tw.ThrowIfTimedOut();
+                ct.ThrowIfCancellationRequested();
+                element.SetFocus();
+                await Task.Delay(10, ct);
+                var r = element.Current.HasKeyboardFocus;
+                if (r)
+                {
+                    return;
+                }
+                await Task.Delay(100, ct);
+            }
+        }
+
+        public static void SetText(AutomationElement element, string text)
+        {
+            _logger.Debug($"{nameof(SetText)} started.");
+            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out object? vp))
+            {
+                var valuePattern = (ValuePattern)vp;
+                valuePattern.SetValue(text);
+                var actualText = valuePattern.Current.Value;
+                _logger.Debug($"  actual: {actualText}, expect: {text}");
+            }
+            _logger.Debug($"{nameof(SetText)} ended.");
+        }
+
+        public static bool SetTextWithCheck(AutomationElement element, string setText)
+        {
+            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out object? vp))
+            {
+                var valuePattern = (ValuePattern)vp;
+                valuePattern.SetValue(setText);
+                var actualText = valuePattern.Current.Value;
+                return actualText == setText;
+            }
+            return false;
+        }
+
+        public static async Task SetTextAsync(AutomationElement ae, string text, TimeoutWatcher tw, CancellationToken ct)
+        {
+            _logger.Debug($"{nameof(SetTextAsync)} started");
+            try
+            {
+                int count = 0;
+                while (true)
+                {
+                    count++;
+                    tw.ThrowIfTimedOut();
+                    ct.ThrowIfCancellationRequested();
+                    if (ae.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern))
+                    {
+                        var valuePattern = (ValuePattern)pattern;
+                        valuePattern.SetValue(text);
+                        var test = valuePattern.Current.Value;
+                        if (test == text)
+                        {
+                            return;
+                        }
+                        _logger.Debug($"test#{count}: set: {text}, get: {test}");
+                    }
+                    else
+                    {
+                        _logger.Debug($"test#{count}: AutomationElement doesn't have ValuePattern");
+                    }
+                    await Task.Delay(100, ct);
+                }
+            }
+            finally
+            {
+                _logger.Debug($"{nameof(SetTextAsync)} ended.");
+            }
+        }
+
+        public static string? GetText(AutomationElement ae)
+        {
+            if (ae.TryGetCachedPattern(ValuePattern.Pattern, out object? vp))
+            {
+                var valuePattern = (ValuePattern)vp;
+                return valuePattern.Current.Value;
+            }
+            if (ae.TryGetCurrentPattern(TextPattern.Pattern, out object? tp))
+            {
+                var textPattern = (TextPattern)tp;
+                return textPattern.DocumentRange.GetText(-1);
             }
             return null;
         }

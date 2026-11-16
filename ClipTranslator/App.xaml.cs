@@ -3,6 +3,7 @@ using ClipTranslator.Infrastructure;
 using ClipTranslator.Presentation.View;
 using ClipTranslator.Presentation.ViewModel;
 using ClipTranslator.Service;
+using Hardcodet.Wpf.TaskbarNotification;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ClipTranslator
@@ -23,7 +24,7 @@ namespace ClipTranslator
                 return ss.Current;
             });
             services.AddSingleton<IClipboardService, ClipboardService>();
-            services.AddSingleton<IGeminiService, GeminiService>();
+            services.AddSingleton<ITranslateService, TranslateService2>();
             services.AddSingleton<HotkeyService>();
             services.AddSingleton<IHotkeyService>(sp => sp.GetRequiredService<HotkeyService>());
             services.AddSingleton<IHotkeyViewService>(sp => sp.GetRequiredService<HotkeyService>());
@@ -50,11 +51,16 @@ namespace ClipTranslator
             var mainWindow = serviceProvider.GetRequiredService<MainWindow>();
             mainWindow.DataContext = viewModel;
             mainWindow.Show();
+
+            var trayIcon = (TaskbarIcon)FindResource("TrayIcon");
+            trayIcon.DataContext = viewModel;
+
             _logger.Debug($"{nameof(Application_Startup)} ends");
         }
 
         private void Application_Exit(object sender, ExitEventArgs e)
         {
+            (TryFindResource("TrayIcon") as TaskbarIcon)?.Dispose();
             _logger.Information("ClopTranslator ended.");
             TagLogger.CloseAndFlush();
         }

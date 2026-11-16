@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using ClipTranslator.Infrastructure;
@@ -10,7 +11,7 @@ namespace ClipTranslator.Service
     {
         AppSettings Current { get; }
         void Load();
-        void Save();
+        Task SaveAsync();
     }
 
     public class SettingsService : ISettingsService
@@ -45,17 +46,20 @@ namespace ClipTranslator.Service
             {
                 var filename = _appPathProvider.GetPath(PathDefinitions.SETTINGS_FILENAME);
                 var json = File.ReadAllText(filename, _enc);
-                _appSettings = JsonSerializer.Deserialize<AppSettings>(json);
+                _appSettings =  JsonSerializer.Deserialize<AppSettings>(json);
             }
             catch (Exception ex)
             {
                 _logger.Debug(ex, "Failed to load settings. All settings are reset.");
                 _appSettings = new AppSettings();
             }
-            _logger.Debug("Load ended.");
+            finally
+            {
+                _logger.Debug("Load ended.");
+            }
         }
 
-        public void Save()
+        public async Task SaveAsync()
         {
             _logger.Debug("Save started.");
             var filename = _appPathProvider.GetPath(PathDefinitions.SETTINGS_FILENAME);
@@ -65,9 +69,12 @@ namespace ClipTranslator.Service
                 {
                     return;
                 }
-                Directory.CreateDirectory(_appPathProvider.AppPath);
-                var json = JsonSerializer.Serialize(_appSettings);
-                File.WriteAllText(filename, json, _enc);
+                await Task.Run(() =>
+                {
+                    Directory.CreateDirectory(_appPathProvider.AppPath);
+                    var json = JsonSerializer.Serialize(_appSettings);
+                    File.WriteAllText(filename, json, _enc);
+                });
             }
             catch (Exception ex)
             {

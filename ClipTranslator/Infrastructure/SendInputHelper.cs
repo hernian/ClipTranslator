@@ -56,6 +56,18 @@ namespace ClipTranslator.Infrastructure
                 ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags }
             }
         };
+        public static void SendText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            var inputs = new INPUT[text.Length * 2];
+            for (int i = 0; i < text.Length; i++)
+            {
+                inputs[i * 2] = CreateKey(0, text[i], KEYEVENTF_UNICODE);
+                inputs[i * 2 + 1] = CreateKey(0, text[i], KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+            }
+            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        }
 
         public static void SendControl(Key key)
         {
@@ -70,5 +82,26 @@ namespace ClipTranslator.Infrastructure
             SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
         }
 
+        public static void SendReturn()
+        {
+            var inputs = new[]
+            {
+                CreateKey(VK_RETURN, 0, 0),
+                CreateKey(VK_RETURN, 0, KEYEVENTF_KEYUP),
+            };
+            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        }
+
+        public static void SendControlReturn()
+        {
+            var inputs = new[]
+            {
+                CreateKey(VK_CONTROL, 0, 0),
+                CreateKey(VK_RETURN, 0, 0),
+                CreateKey(VK_RETURN, 0, KEYEVENTF_KEYUP),
+                CreateKey(VK_CONTROL, 0, KEYEVENTF_KEYUP),
+            };
+            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+        }
     }
 }

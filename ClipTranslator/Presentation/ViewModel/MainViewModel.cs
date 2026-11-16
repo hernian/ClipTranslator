@@ -3,13 +3,27 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Text;
 using ClipTranslator.Infrastructure;
+using ClipTranslator.Service;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace ClipTranslator.Presentation.ViewModel
 {
+    public class ConfigureSettingsRequiredEventArgs : EventArgs
+    {
+        public SettingsViewModel ViewModel { get; init; }
+        public bool? Result { get; set; }
+        public ConfigureSettingsRequiredEventArgs(SettingsViewModel viewModel)
+        {
+            this.ViewModel = viewModel;
+        }
+    }
+
     public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
+        public event EventHandler<ConfigureSettingsRequiredEventArgs>? ConfigureSettingsRequried;
+        public event EventHandler? CloseRequired;
+
         [ObservableProperty]
         private string _text;
 
@@ -19,14 +33,40 @@ namespace ClipTranslator.Presentation.ViewModel
         [ObservableProperty]
         private LanguageItem? _selectedLanguageItem;
 
-        private readonly TagLogger _logger = new(nameof(MainViewModel));
-        private readonly IGeminiService _geminiService;
-        private readonly IHotkeyService _hotkeyService;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(
+            nameof(CloseCommand),
+            nameof(TranslateCommand),
+            nameof(ConfigureSettingsCommand))]
+        private bool _isTranslating;
 
-        public MainViewModel(IGeminiService geminiService, IHotkeyService hotkeyService)
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(
+            nameof(CloseCommand),
+            nameof(TranslateCommand),
+            nameof(ConfigureSettingsCommand))]
+        private bool _isClosing;
+
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(
+            nameof(CloseCommand),
+            nameof(TranslateCommand),
+            nameof(ConfigureSettingsCommand))]
+        private bool _isConfiguringSettings;
+
+        private readonly TagLogger _logger = new(nameof(MainViewModel));
+        private readonly ITranslateService _translateService;
+        private readonly IHotkeyService _hotkeyService;
+        private readonly ISettingsService _settingsService;
+
+        public MainViewModel(
+            ITranslateService geminiService,
+            IHotkeyService hotkeyService,
+            ISettingsService settingsService)
         {
-            _geminiService = geminiService;
+            _translateService = geminiService;
             _hotkeyService = hotkeyService;
+            _settingsService = settingsService;
             this.Text = string.Empty;
             this.LanguageItems = [
                 new LanguageItem("日本語", "日本語"),
@@ -37,22 +77,59 @@ namespace ClipTranslator.Presentation.ViewModel
 
         public async ValueTask DisposeAsync()
         {
-            await _geminiService.DisposeAsync();
+            await _translateService.DisposeAsync();
         }
 
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanTranslate))]
         private async Task TranslateAsync(string languageTo, CancellationToken ct)
         {
             _logger.Debug($"{nameof(TranslateAsync)} started.");
+            this.IsTranslating = true;
             try
             {
-                await _geminiService.TranslateAsync(this.Text, languageTo, ct);
+                await _translateService.TranslateAsync(this.Text, languageTo, ct);
             }
             catch (Exception ex)
             {
                 _logger.Debug(ex, $"Exception thrown in {nameof(TranslateAsync)}");
             }
-            _logger.Debug($"{nameof(TranslateAsync)} ended.");
+            finally
+            {
+                this.IsTranslating = false;
+                _logger.Debug($"{nameof(TranslateAsync)} ended.");
+            }
+        }
+
+        private bool CanTranslate()
+        {
+            return !(this.IsClosing || this.IsTranslating || this.IsConfiguringSettings);
+        }
+
+        [RelayCommand(CanExecute = nameof(CanConfigureSettings))]
+        private async Task ConfigureSettingsAsync()
+        {
+            _logger.Debug($"{nameof(ConfigureSettingsAsync)} started.");
+            this.IsConfiguringSettings = true;
+            try
+            {
+                var settingsViewModel = new SettingsViewModel(_settingsService.Current);
+                var e = new ConfigureSettingsRequiredEventArgs(settingsViewModel);
+                this.ConfigureSettingsRequried?.Invoke(this, e);
+                if (e.Result == true)
+                {
+                    await _settingsService.SaveAsync();
+                }
+            }
+            finally
+            {
+                this.IsConfiguringSettings = false;
+                _logger.Debug($"{nameof(ConfigureSettingsAsync)} ended.");
+            }
+        }
+
+        private bool CanConfigureSettings()
+        {
+            return !(this.IsClosing || this.IsTranslating || this.IsConfiguringSettings);
         }
 
         [RelayCommand]
@@ -63,12 +140,25 @@ namespace ClipTranslator.Presentation.ViewModel
             _logger.Debug($"{nameof(UpdateAsync)} ended.");
         }
 
-        public async Task CloseAsync()
+        [RelayCommand(CanExecute = nameof(CanClose))]
+        private async Task CloseAsync()
         {
-            _logger.Debug($"{nameof(CloseAsync)} requested.");
-            await Task.Yield();
-            _logger.Debug($"{nameof(CloseAsync)} started.");
-            _logger.Debug($"{nameof(CloseAsync)} ended.");
+            _logger.Debug($"{nameof(CloseAsync)} started. IsClosing: IsClosing: {this.IsClosing}");
+            this.IsClosing = true;
+            try
+            {
+                await _translateService.DisposeAsync();
+            }
+            finally
+            {
+                this.CloseRequired?.Invoke(this, EventArgs.Empty);
+                _logger.Debug($"{nameof(CloseAsync)} ended.");
+            }
+        }
+
+        private bool CanClose()
+        {
+            return !(this.IsClosing || this.IsTranslating || this.IsConfiguringSettings);
         }
     }
 }

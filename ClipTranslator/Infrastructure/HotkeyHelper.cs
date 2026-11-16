@@ -26,15 +26,12 @@ namespace ClipTranslator.Infrastructure
         public const uint MOD_WIN = 0x0008;
         public const uint MOD_NOREPEAT = 0x4000;
 
-        public static void RegisterHotKey(Window window, int id, Hotkey hotKey)
+        public static void Register(IntPtr hWnd, int id, Hotkey hotKey)
         {
             Debug.WriteLine($"RegisterHotKey. Alt: {hotKey.Alt}, Control: {hotKey.Control}, Shift: {hotKey.Shift}, Win: {hotKey.Win}, Key: {hotKey.Key}");
-            var helper = new WindowInteropHelper(window);
-            IntPtr hWnd = helper.Handle;
-
             if (hWnd == IntPtr.Zero)
             {
-                Debug.WriteLine("ERROR: RegisterHotKey failed - Window handle is zero");
+                Debug.WriteLine("Faild to register hotkey. hWhd is zero");
                 return;
             }
 
@@ -60,11 +57,8 @@ namespace ClipTranslator.Infrastructure
             }
         }
 
-        public static void UnregisterHotKey(Window window, int id)
+        public static void Unregister(IntPtr hWnd, int id)
         {
-            var helper = new WindowInteropHelper(window);
-            IntPtr hWnd = helper.Handle;
-
             if (hWnd == IntPtr.Zero)
             {
                 Debug.WriteLine("WARNING: UnregisterHotKey - Window handle is zero");

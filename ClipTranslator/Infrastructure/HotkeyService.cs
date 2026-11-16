@@ -22,7 +22,7 @@ namespace ClipTranslator.Infrastructure
     public interface IHotkeyService
     {
         event EventHandler<HotKeyEventArgs>? HotKeyPressed;
-        void RegisterHotkey(int id, Hotkey hotkey);
+        void RegisterHotkey(int id, Hotkey? hotkey);
         void UnregisterHotkey(int id);
     }
 
@@ -32,9 +32,9 @@ namespace ClipTranslator.Infrastructure
     public interface IHotkeyViewService
     {
         event EventHandler<HotKeyEventArgs>? HotKeyPressed;
-        void SetWindow(Window window);
+        void SetWindow(IntPtr hWnd);
         bool ProcessWindowMessage(int msg, IntPtr wParam);
-        void RegisterHotkey(int id, Hotkey hotkey);
+        void RegisterHotkey(int id, Hotkey? hotkey);
         void UnregisterHotkey(int id);
     }
 
@@ -44,33 +44,38 @@ namespace ClipTranslator.Infrastructure
 
         private readonly TagLogger _logger = new(nameof(HotkeyService));
         private readonly HashSet<int> _hotKeyIds = new();
-        private Window? _window;
+        private IntPtr _hWnd;
 
-        public void RegisterHotkey(int id, Hotkey hotKey)
+        public void RegisterHotkey(int id, Hotkey? hotKey)
         {
-            if (_window is null)
+            if (_hWnd == IntPtr.Zero)
             {
                 throw new InvalidOperationException($"Registering a hotkey requires a Window. id: {id}");
             }
-            HotKeyHelper.RegisterHotKey(_window, id, hotKey);
+            if (hotKey is null)
+            {
+                this.UnregisterHotkey(id);
+                return;
+            }
+            HotKeyHelper.Register(_hWnd, id, hotKey);
             _hotKeyIds.Add(id); // 重複登録は無視される
         }
 
         public void UnregisterHotkey(int id)
         {
-            if (_window is null)
+            if (_hWnd == IntPtr.Zero)
             {
                 // ホットキーの登録解除のときは_windowがnullなら無視する。
                 // クリーンアップ処理に余計な例外は発生させない。
                 return;
             }
-            HotKeyHelper.UnregisterHotKey(_window, id);
+            HotKeyHelper.Unregister(_hWnd, id);
             _hotKeyIds.Remove(id);
         }
 
-        public void SetWindow(Window window)
+        public void SetWindow(IntPtr hWnd)
         {
-            _window = window;
+            _hWnd = hWnd;
         }
 
         public bool ProcessWindowMessage(int msg, IntPtr wParam)

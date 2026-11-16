@@ -2,30 +2,33 @@
 using System.IO;
 using System.Diagnostics;
 using ClipTranslator.Model;
+using ClipTranslator.Infrastructure;
 
-namespace ClipTranslator.Infrastructure
+namespace ClipTranslator.Service
 {
-    public interface IGeminiService : IAsyncDisposable
+    public interface ITranslateService : IAsyncDisposable
     {
         Task TranslateAsync(string text, string langTo, CancellationToken ct);
     }
-    public class GeminiService : IGeminiService
+    public class TranslateService : ITranslateService
     {
         private const string CHROME_PATH = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
 
         private const string GEMINI_URL = @"https://gemini.google.com/app?hl=ja";
         private const string CHATGPT_URL = @"https://chatgpt.com/ja-JP/";
 
-        private readonly TagLogger _logger = new(nameof(GeminiService));
+        private readonly TagLogger _logger = new(nameof(TranslateService));
         private readonly IAppPathProvider _appPathProvider;
+        private readonly ISettingsService _settingsService;
         private IPlaywright? _playwright;
         private bool _browserDisconnected;
         private IBrowser? _browser;
 
-        public GeminiService(IAppPathProvider appPathProvider)
+        public TranslateService(IAppPathProvider appPathProvider, ISettingsService settingsService)
         {
             _logger.Debug("ctor.");
             _appPathProvider = appPathProvider;
+            _settingsService = settingsService;
         }
 
         public async Task TranslateAsync(string text, string langTo, CancellationToken ct)
@@ -75,11 +78,11 @@ namespace ClipTranslator.Infrastructure
             {
                 WaitUntil = WaitUntilState.Load
             };
-            var url = CHATGPT_URL;
+            var url = _settingsService.Current.TranslatorUrl;
             var response = await page.GotoAsync(url, pageGotoOptions);
             if (response is null || !response.Ok)
             {
-                throw new InvalidOperationException($"{nameof(GeminiService)}. Error while going to {url}");
+                throw new InvalidOperationException($"{nameof(TranslateService)}. Error while going to {url}");
             }
             var input = page.Locator(":focus");
             await input.WaitForAsync();
