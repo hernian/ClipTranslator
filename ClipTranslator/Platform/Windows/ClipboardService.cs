@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Threading;
+using ClipTranslator.Infrastructure;
 
-namespace ClipTranslator.Infrastructure
+namespace ClipTranslator.Platform.Windows
 {
     public interface IClipboardService
     {
@@ -17,12 +19,16 @@ namespace ClipTranslator.Infrastructure
 
         string? GetText();
         void SetText(string text);
+
+        Task<string?> GetTextAsync(CancellationToken ct);
+        Task SetTextAsync(string text, CancellationToken ct);
     }
 
     public class ClipboardService : IClipboardService
     {
         private const int WM_CLIPBOARDUPDATE = 0x031D;
         private readonly TagLogger _logger = new(nameof(ClipboardService));
+        private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
         private IntPtr _hWnd = IntPtr.Zero;
         private TaskCompletionSource<bool>? _tcs;
 
@@ -72,15 +78,47 @@ namespace ClipTranslator.Infrastructure
 
         public string? GetText()
         {
-            if (!Clipboard.ContainsText())
-            {
-                return null;
-            }
-            return Clipboard.GetText();
+            return Clipboard.ContainsText() ? Clipboard.GetText() : null;
         }
+
         public void SetText(string text)
         {
             Clipboard.SetText(text);
+        }
+
+        private const int RETRY_COUNT = 10;
+        private const int RETRY_INTERVAL = 100;
+
+        public async Task<string?> GetTextAsync(CancellationToken ct)
+        {
+            for (int i = 0; i < RETRY_INTERVAL; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var text = await _dispatcher.InvokeAsync(GetText);
+                    return text;
+                }
+                catch (ExternalException) { }
+                await Task.Delay(RETRY_INTERVAL, ct);
+            }
+            throw new InvalidOperationException("Failed to read text from clipboard.");
+        }
+
+        public async Task SetTextAsync(string text, CancellationToken ct)
+        {
+            for (int i = 0; i < RETRY_INTERVAL; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    await _dispatcher.InvokeAsync(() => Clipboard.SetText(text));
+                    return;
+                }
+                catch (ExternalException) { }
+                await Task.Delay(RETRY_INTERVAL, ct);
+            }
+            throw new InvalidOperationException("Failed to write text to clipboard.");
         }
 
         [DllImport("user32.dll", SetLastError = true)]

@@ -45,14 +45,9 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="5,5,5,5">
-            <Button Content="更新"
-                    Command="{Binding UpdateCommand}"/>
-            <Button Content="日本語へ翻訳"
-                    Command="{Binding TranslateCommand}"
-                    CommandParameter="日本語"/>
-            <Button Content="英語へ翻訳"
-                    Command="{Binding TranslateCommand}"
-                    CommandParameter="英語"/>
+            <Button Content="更新"/>
+            <Button Content="日本語へ翻訳"/>
+            <Button Content="英語へ翻訳"/>
         </StackPanel>
     </Grid>
 </Window>

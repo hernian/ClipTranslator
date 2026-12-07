@@ -7,5 +7,6 @@
         public const string LOG = "Logs";
         public const string CHROME_PROFILE = "ChromeProfile";
         public const string SETTINGS_FILENAME = "settings.json";
+        public const string WINDOWPLACEMENT_FILENAME = "windowpacement.json";
     }
 }

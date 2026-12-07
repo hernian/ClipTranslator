@@ -1,12 +1,9 @@
-﻿using System.Collections.Immutable;
-using System.Diagnostics;
-using System.Windows;
-using System.Windows.Input;
+﻿using System.Windows;
 using System.Windows.Interop;
 using ClipTranslator.Infrastructure;
+using ClipTranslator.Platform.Windows;
 using ClipTranslator.Presentation.ViewModel;
 using ClipTranslator.Service;
-using ClipTranslator.Model;
 
 namespace ClipTranslator.Presentation.View
 {
@@ -16,12 +13,7 @@ namespace ClipTranslator.Presentation.View
     public partial class MainWindow : Window
     {
         private const int HOTKEYID_TOJAPANESE = 1;
-        private const int HOTKEYID_TOENGLISH = 2;
-        private static readonly ImmutableDictionary<int, string> ID_TO_LANG = new Dictionary<int, string>()
-        {
-            { HOTKEYID_TOJAPANESE, "日本語" },
-            { HOTKEYID_TOENGLISH, "英語" }
-        }.ToImmutableDictionary();
+        private const string TRANSLATE_TO = "日本語";
 
         private readonly TagLogger _logger = new(nameof(MainWindow));
         private readonly MainViewModel _viewModel;
@@ -56,14 +48,12 @@ namespace ClipTranslator.Presentation.View
         {
             _logger.Debug($"{nameof(ViewModel_ConfigureSettingsRequried)} started.");
             // ホットキーの設定中に反応しないように一旦解除しておく
-            _hotkeyViewService.UnregisterHotkey(HOTKEYID_TOENGLISH);
             _hotkeyViewService.UnregisterHotkey(HOTKEYID_TOJAPANESE);
             var settingsDialog = new SettingsDialogBox(e.ViewModel);
             settingsDialog.Owner = this;
             e.Result = settingsDialog.ShowDialog();
             // ホットキーは一旦解除たので、OK/キャンセルに関わらず再設定する
-            _hotkeyViewService.RegisterHotkey(HOTKEYID_TOJAPANESE, _settingsService.Current.HotkeyToJapanese);
-            _hotkeyViewService.RegisterHotkey(HOTKEYID_TOENGLISH, _settingsService.Current.HotkeyToEnglish);
+            _hotkeyViewService.RegisterHotkey(HOTKEYID_TOJAPANESE, _settingsService.Current.Hotkey);
             _logger.Debug($"{nameof(ViewModel_ConfigureSettingsRequried)} ended.");
         }
 
@@ -80,8 +70,7 @@ namespace ClipTranslator.Presentation.View
             // Windowハンドルが生成されるまでHotkeyの初期化はできないので、コンストラクタでは初期化できない
             // InitializeHotkeyはShowの後に呼び出されるためWindowハンドルは生成済み
             _hotkeyViewService.SetWindow(helper.Handle);
-            _hotkeyViewService.RegisterHotkey(HOTKEYID_TOJAPANESE, _settingsService.Current.HotkeyToJapanese);
-            _hotkeyViewService.RegisterHotkey(HOTKEYID_TOENGLISH, _settingsService.Current.HotkeyToEnglish);
+            _hotkeyViewService.RegisterHotkey(HOTKEYID_TOJAPANESE, _settingsService.Current.Hotkey);
 
             _logger.Debug($"{nameof(MainWindow_SourceInitialized)} ended.");
         }
@@ -89,65 +78,28 @@ namespace ClipTranslator.Presentation.View
         private async void HotkeyViewService_HotKeyPressed(object? sender, HotKeyEventArgs e)
         {
             var id = e.Id;
-            _logger.Debug($"{nameof(HotkeyViewService_HotKeyPressed)} phase#1 started. Id: {id}");
+            _logger.Debug($"{nameof(HotkeyViewService_HotKeyPressed)} started. Id: {id}");
             if (_viewModel is null)
             {
                 throw new InvalidOperationException($"{nameof(HotkeyViewService_HotKeyPressed)} invoked but ViewModel is not set.");
             }
-            // ここで一度呼び出し元へ返る
-            _logger.Debug($"{nameof(HotkeyViewService_HotKeyPressed)} phase#1 ended. Id: {id}");
-            await Task.Yield();
-            // イベントハンドラの呼び出しツリーから抜けた状態で重い処理を行う。
-            _logger.Debug($"{nameof(HotkeyViewService_HotKeyPressed)} phase#2 started. Id: {id}");
-
-            // TODO:ここでCanExecuteで確認しても awaitが入るのでその間に状態が変わる可能性がある！！
-            // MainViewModelのCommandを呼び出してコマンド実行中状態にしてから、翻訳対象のテキストを取得した方が良い
-            var canExecute = _viewModel.TranslateCommand.CanExecute(null);
-            _logger.Debug($"canExecute: {canExecute}");
-            if (canExecute)
-            {
-                var textToTranslate = await Task.Run(AutomationElementHelper.FindSelectedTextInForegroundWindow);
-                if (!string.IsNullOrWhiteSpace(textToTranslate))
-                {
-                    _viewModel.Text = textToTranslate;
-                    var lang = ID_TO_LANG[id];
-                    await _viewModel.TranslateCommand.ExecuteAsync(lang);
-                }
-            }
-            _logger.Debug($"{nameof(HotkeyViewService_HotKeyPressed)} phase#2 ended. Id: {id}");
-        }
-
-        private async Task<string?> GetSelectedTextFromForgroundAsync()
-        {
-            _logger.Debug($"{nameof(GetSelectedTextFromForgroundAsync)} started.");
             try
             {
-                var guidStr = Guid.NewGuid().ToString("N");
-                _logger.Debug($"Clipboard marker: {guidStr}");
-                _clipboardService.SetText(guidStr);
-                SendInputHelper.SendControl(Key.C);
-                var stopwatch = Stopwatch.StartNew();
-                var timeout = TimeSpan.FromSeconds(1);
-                while (stopwatch.Elapsed < timeout)
+                var canExecute = _viewModel.TranslateCommand.CanExecute(null);
+                _logger.Debug($"canExecute: {canExecute}");
+                if (canExecute)
                 {
-                    var r = await _clipboardService.WaitClipboardChangedAsync(TimeSpan.FromSeconds(1));
-                    if (r)
-                    {
-                        var text = _clipboardService.GetText();
-                        _logger.Debug($"Clipboard Text: {text}");
-                        if (text != guidStr)
-                        {
-                            _logger.Debug($"Get selected text: {text}");
-                            return text;
-                        }
-                    }
+                    await _viewModel.TranslateCommand.ExecuteAsync(null);
                 }
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, nameof(HotkeyViewService_HotKeyPressed));
             }
             finally
             {
-                _logger.Debug($"{nameof(GetSelectedTextFromForgroundAsync)} ended.");
+                _logger.Debug($"{nameof(HotkeyViewService_HotKeyPressed)} ended. Id: {id}");
             }
-            return null;
         }
 
         private void ViewModel_CloseRequired(object? sender, EventArgs e)
@@ -155,7 +107,6 @@ namespace ClipTranslator.Presentation.View
             _logger.Debug($"{nameof(ViewModel_CloseRequired)} started. _closing: {_closing}");
             this.IsEnabled = false;
             this.Hide();
-            _hotkeyViewService.UnregisterHotkey(HOTKEYID_TOENGLISH);
             _hotkeyViewService.UnregisterHotkey(HOTKEYID_TOJAPANESE);
             Dispatcher.BeginInvoke(CloseSelf);
             _logger.Debug($"{nameof(ViewModel_CloseRequired)} ended.");

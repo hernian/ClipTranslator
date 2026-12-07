@@ -1,9 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Text;
-using System.Windows;
-using ClipTranslator.Model;
+﻿using ClipTranslator.Model;
+using ClipTranslator.Platform.Windows;
 
 namespace ClipTranslator.Infrastructure
 {

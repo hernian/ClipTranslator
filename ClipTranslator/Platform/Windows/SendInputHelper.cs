@@ -1,7 +1,7 @@
 ﻿using System.Runtime.InteropServices;
 using System.Windows.Input;
 
-namespace ClipTranslator.Infrastructure
+namespace ClipTranslator.Platform.Windows
 {
     public static class SendInputHelper
     {
@@ -9,7 +9,10 @@ namespace ClipTranslator.Infrastructure
         private const uint KEYEVENTF_KEYUP = 0x0002;
         private const uint KEYEVENTF_UNICODE = 0x0004;
         private const ushort VK_RETURN = 0x0d;
+        private const ushort VK_LWIN = 0x5b;
         private const ushort VK_CONTROL = 0x11;
+        private const ushort VK_MENU = 0x12;
+        private const ushort VK_SHIFT = 0x10;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct INPUT
@@ -82,13 +85,29 @@ namespace ClipTranslator.Infrastructure
             SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
         }
 
-        public static void SendReturn()
+        public static void SendReturn(bool win = false, bool control = false, bool alt = false, bool shift = false)
         {
-            var inputs = new[]
-            {
-                CreateKey(VK_RETURN, 0, 0),
-                CreateKey(VK_RETURN, 0, KEYEVENTF_KEYUP),
-            };
+            var list = new List<INPUT>();
+            if (win)
+                list.Add(CreateKey(VK_LWIN, 0, 0));
+            if (control)
+                list.Add(CreateKey(VK_CONTROL, 0, 0));
+            if (alt)
+                list.Add(CreateKey(VK_MENU, 0, 0));
+            if (shift)
+                list.Add(CreateKey(VK_SHIFT, 0, 0));
+            list.Add(CreateKey(VK_RETURN, 0, 0));
+            list.Add(CreateKey(VK_RETURN, 0, KEYEVENTF_KEYUP));
+            if (shift)
+                list.Add(CreateKey(VK_SHIFT, 0, KEYEVENTF_KEYUP));
+            if (alt)
+                list.Add(CreateKey(VK_MENU, 0, KEYEVENTF_KEYUP));
+            if (control)
+                list.Add(CreateKey(VK_CONTROL, 0, KEYEVENTF_KEYUP));
+            if (win)
+                list.Add(CreateKey(VK_LWIN, 0, KEYEVENTF_KEYUP));
+
+            var inputs = list.ToArray();
             SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
         }
 

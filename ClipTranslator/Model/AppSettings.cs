@@ -1,29 +1,32 @@
-﻿using ClipTranslator.Model;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using System.Windows.Input;
-using System.Drawing;
+using System.Windows;
+using ClipTranslator.Platform.Windows;
 
-namespace ClipTranslator.Infrastructure
+namespace ClipTranslator.Model
 {
     public partial class AppSettings : ObservableObject
     {
-        public static readonly Hotkey DefaultHotkeyToJapan = new Hotkey(
+        public static readonly Hotkey DefaultHotkey = new Hotkey(
             Alt: true, Control: true, Shift: false, Win: false, Key.J);
-        public static readonly Hotkey DefaultHotkeyToEnglish = new Hotkey(
-            Alt: true, Control: true, Shift: false, Win: false, Key.E);
 
-        public static readonly Rectangle DefaultBrowserBounds = new Rectangle(100, 100, 1280, 720);
-
-        [ObservableProperty]
-        private Hotkey? _hotkeyToJapanese = DefaultHotkeyToJapan;
+        public const string DEFAULT_LANG = "日本語";
+        public const string DEFAULT_BROWSER = "Chrome";
+        public const string DEFAULT_TRANLATOR_SITE = "Gemini";
 
         [ObservableProperty]
-        private Hotkey? _hotkeyToEnglish = DefaultHotkeyToEnglish;
+        private Hotkey? _hotkey = DefaultHotkey;
 
         [ObservableProperty]
-        private string _translatorUrl = TranslatorItemDefinitions.DEFAULT.Url;
+        private string _lang = DEFAULT_LANG;
 
         [ObservableProperty]
-        private Rectangle _browserBounds = DefaultBrowserBounds;
+        private string _browser = DEFAULT_BROWSER;
+
+        [ObservableProperty]
+        private string _translatorSite = DEFAULT_TRANLATOR_SITE;
+
+        [ObservableProperty]
+        private WindowPlacement? _browserWindowPlacement;
     }
 }

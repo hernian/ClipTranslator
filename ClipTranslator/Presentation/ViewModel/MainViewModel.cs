@@ -1,8 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Text;
+﻿using System.Collections.ObjectModel;
+using ClipTranslator.UseCases;
+using ClipTranslator.UseCases.Ports;
+using ClipTranslator.UseCases.UseCases;
 using ClipTranslator.Infrastructure;
+using ClipTranslator.Platform.Site;
+using ClipTranslator.Platform.Util;
+using ClipTranslator.Platform.Windows;
 using ClipTranslator.Service;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -55,18 +58,21 @@ namespace ClipTranslator.Presentation.ViewModel
         private bool _isConfiguringSettings;
 
         private readonly TagLogger _logger = new(nameof(MainViewModel));
-        private readonly ITranslateService _translateService;
         private readonly IHotkeyService _hotkeyService;
         private readonly ISettingsService _settingsService;
+        private readonly IWindowTrackerService _windowTrackerService;
+        private readonly ITranslateTextUseCase _translateTextUseCase;
 
         public MainViewModel(
-            ITranslateService geminiService,
             IHotkeyService hotkeyService,
-            ISettingsService settingsService)
+            ISettingsService settingsService,
+            IWindowTrackerService windowTrackerService,
+            ITranslateTextUseCase translateTextUseCase)
         {
-            _translateService = geminiService;
             _hotkeyService = hotkeyService;
             _settingsService = settingsService;
+            _windowTrackerService = windowTrackerService;
+            _translateTextUseCase = translateTextUseCase;
             this.Text = string.Empty;
             this.LanguageItems = [
                 new LanguageItem("日本語", "日本語"),
@@ -77,17 +83,17 @@ namespace ClipTranslator.Presentation.ViewModel
 
         public async ValueTask DisposeAsync()
         {
-            await _translateService.DisposeAsync();
+            // await _translateService.DisposeAsync();
         }
 
         [RelayCommand(CanExecute = nameof(CanTranslate))]
-        private async Task TranslateAsync(string languageTo, CancellationToken ct)
+        private async Task TranslateAsync(CancellationToken ct)
         {
             _logger.Debug($"{nameof(TranslateAsync)} started.");
             this.IsTranslating = true;
             try
             {
-                await _translateService.TranslateAsync(this.Text, languageTo, ct);
+                await _translateTextUseCase.TranslateTextAsync(ct);
             }
             catch (Exception ex)
             {
@@ -147,7 +153,14 @@ namespace ClipTranslator.Presentation.ViewModel
             this.IsClosing = true;
             try
             {
+#if False
+                if (_translateService.IsBrowserBoundsChanged)
+                {
+                    _settingsService.Current.BrowserBounds = _translateService.BrowserBounds.Value;
+                    await _settingsService.SaveAsync();
+                }
                 await _translateService.DisposeAsync();
+#endif
             }
             finally
             {

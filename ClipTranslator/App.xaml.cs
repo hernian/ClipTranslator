@@ -1,10 +1,19 @@
 ﻿using System.Windows;
+using System.Windows.Interop;
 using ClipTranslator.Infrastructure;
+using ClipTranslator.Model;
+using ClipTranslator.Platform.Browser;
+using ClipTranslator.Platform.Repository;
+using ClipTranslator.Platform.Site;
+using ClipTranslator.Platform.Windows;
 using ClipTranslator.Presentation.View;
 using ClipTranslator.Presentation.ViewModel;
 using ClipTranslator.Service;
+using ClipTranslator.UseCases.Ports;
+using ClipTranslator.UseCases.UseCases;
 using Hardcodet.Wpf.TaskbarNotification;
 using Microsoft.Extensions.DependencyInjection;
+
 
 namespace ClipTranslator
 {
@@ -24,10 +33,15 @@ namespace ClipTranslator
                 return ss.Current;
             });
             services.AddSingleton<IClipboardService, ClipboardService>();
-            services.AddSingleton<ITranslateService, TranslateService2>();
+            services.AddSingleton<IWindowPlacementRepository, WindowPlacementRepository>();
+            services.AddSingleton<IWindowTrackerService, WindowTrackerService>();
             services.AddSingleton<HotkeyService>();
             services.AddSingleton<IHotkeyService>(sp => sp.GetRequiredService<HotkeyService>());
             services.AddSingleton<IHotkeyViewService>(sp => sp.GetRequiredService<HotkeyService>());
+            services.AddSingleton<ITextCaptor, TextCaptor>();
+            services.AddSingleton<IBrowserResolver, BrowserResolver>();
+            services.AddSingleton<ITranslationClientResolver, TranslationClientResolver>();
+            services.AddSingleton<ITranslateTextUseCase, TranslateTextUseCase>();
             services.AddSingleton<MainViewModel>();
             services.AddSingleton<MainWindow>();
             return services.BuildServiceProvider();
@@ -47,10 +61,12 @@ namespace ClipTranslator
             var settingsService = serviceProvider.GetRequiredService<ISettingsService>();
             settingsService.Load();
 
+            // ViewModelとWindowの初期化
             var viewModel = serviceProvider.GetRequiredService<MainViewModel>();
             var mainWindow = serviceProvider.GetRequiredService<MainWindow>();
             mainWindow.DataContext = viewModel;
-            mainWindow.Show();
+            var helper = new WindowInteropHelper(mainWindow);
+            helper.EnsureHandle();
 
             var trayIcon = (TaskbarIcon)FindResource("TrayIcon");
             trayIcon.DataContext = viewModel;

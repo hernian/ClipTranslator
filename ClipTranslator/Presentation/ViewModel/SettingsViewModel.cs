@@ -13,18 +13,11 @@ namespace ClipTranslator.Presentation.ViewModel
         public EventHandler<AcceptedEventArgs>? Accepted;
 
         [ObservableProperty]
-        private Hotkey? _hotkeyToJapanese;
+        private Hotkey? _hotkey;
 
         [ObservableProperty]
-        private Hotkey? _hotkeyToEnglish;
+        private ObservableCollection<TranslatorItem> _translatorItems = new ObservableCollection<TranslatorItem>(TranslatorItemDefinitions.ITEMS);
 
-        [ObservableProperty]
-        private ObservableCollection<TranslatorItem> _translatorItems = [
-                TranslatorItemDefinitions.CHATGPT,
-                TranslatorItemDefinitions.CLAUDE,
-                TranslatorItemDefinitions.GEMINI,
-                TranslatorItemDefinitions.GROK,
-            ];
         [ObservableProperty]
         private TranslatorItem? _selectedTranslatorItem;
         private readonly TagLogger _logger = new(nameof(SettingsViewModel));
@@ -35,10 +28,9 @@ namespace ClipTranslator.Presentation.ViewModel
         {
             _logger.Debug("ctor started.");
             _appSettings = appSettings;
-            _hotkeyToJapanese = appSettings.HotkeyToJapanese;
-            _hotkeyToEnglish = appSettings.HotkeyToEnglish;
-            this.SelectedTranslatorItem = this.TranslatorItems.FirstOrDefault(ti =>
-                ti.Url == appSettings.TranslatorUrl) ?? TranslatorItemDefinitions.DEFAULT;
+            _hotkey = appSettings.Hotkey;
+            this.SelectedTranslatorItem = TranslatorItemDefinitions.ITEMS.FirstOrDefault(ti =>
+                ti.Id == appSettings.TranslatorSite) ?? TranslatorItemDefinitions.DEFAULT;
             _logger.Debug("ctor ended.");
         }
 
@@ -46,9 +38,8 @@ namespace ClipTranslator.Presentation.ViewModel
         private void Accept()
         {
             _logger.Debug($"{nameof(Accept)} started.");
-            _appSettings.HotkeyToJapanese = this.HotkeyToJapanese;
-            _appSettings.HotkeyToEnglish = this.HotkeyToEnglish;
-            _appSettings.TranslatorUrl = this.SelectedTranslatorItem?.Url ?? TranslatorItemDefinitions.DEFAULT.Url;
+            _appSettings.Hotkey = this.Hotkey;
+            _appSettings.TranslatorSite = this.SelectedTranslatorItem?.Id ?? AppSettings.DEFAULT_TRANLATOR_SITE;
             var e = new AcceptedEventArgs(true);
             this.Accepted?.Invoke(this, e);
             _logger.Debug($"{nameof(Accept)} ended.");

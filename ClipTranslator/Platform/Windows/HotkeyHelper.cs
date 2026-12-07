@@ -1,15 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Globalization;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Windows;
 using System.Windows.Input;
-using System.Windows.Interop;
 using ClipTranslator.Model;
 
-namespace ClipTranslator.Infrastructure
+namespace ClipTranslator.Platform.Windows
 {
     public static class HotKeyHelper
     {

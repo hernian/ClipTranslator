@@ -23,7 +23,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid Grid.Row="0" Grid.ColumnSpan="2">
             <Grid.ColumnDefinitions>
@@ -31,7 +30,6 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -52,20 +50,14 @@
             </Grid.Resources>
             <TextBlock Grid.Row="0"
                        Grid.Column="0"
-                       Text="日本語へ翻訳"/>
+                       Text="ホットキー"/>
             <local:HotkeyInput Grid.Row="0"
                                Grid.Column="1"
-                               Hotkey="{Binding HotkeyToJapanese, UpdateSourceTrigger=PropertyChanged}"/>
+                               Hotkey="{Binding Hotkey, UpdateSourceTrigger=PropertyChanged}"/>
             <TextBlock Grid.Row="1"
                        Grid.Column="0"
-                       Text="英語へ翻訳"/>
-            <local:HotkeyInput Grid.Row="1"
-                               Grid.Column="1"
-                               Hotkey="{Binding HotkeyToEnglish, UpdateSourceTrigger=PropertyChanged}"/>
-            <TextBlock Grid.Row="2"
-                       Grid.Column="0"
                        Text="翻訳AI"/>
-            <ComboBox Grid.Row="2"
+            <ComboBox Grid.Row="1"
                       Grid.Column="1"
                       ItemsSource="{Binding TranslatorItems}"
                       DisplayMemberPath="DisplayName"

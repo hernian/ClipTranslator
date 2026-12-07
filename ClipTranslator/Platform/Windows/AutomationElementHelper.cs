@@ -1,29 +1,65 @@
 ﻿using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
-using System.Windows.Media.Media3D;
-using static System.Net.Mime.MediaTypeNames;
+using ClipTranslator.Infrastructure;
 
-namespace ClipTranslator.Infrastructure
+namespace ClipTranslator.Platform.Windows
 {
     public static class AutomationElementHelper
     {
         private static readonly TagLogger _logger = new(nameof(AutomationElementHelper));
 
-        public static ImmutableArray<AutomationElement> GetChachedPathToFocusedElement(IntPtr hWnd)
+        public static async Task<AutomationElement> GetWindowElementAsync(IntPtr hWnd, CancellationToken ct)
         {
-            _logger.Debug($"{nameof(GetChachedPathToFocusedElement)} started.");
+            _logger.Debug($"{nameof(GetWindowElementAsync)} started. hWnd: {hWnd:X8}");
+            try
+            {
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        // windowElementが取得出来ても、まだ相手プロセスのUIAが準備できていない可能性がある
+                        // ControlTypeを取得することで実際に相手プロセスが応答することを確認する
+                        var windowElement = AutomationElement.FromHandle(hWnd);
+                        if (windowElement.Current.ControlType == ControlType.Window)
+                        {
+                            return windowElement;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Error(ex, nameof(GetWindowElementAsync));
+                    }
+                    await Task.Delay(100, ct);
+                }
+            }
+            finally
+            {
+                _logger.Debug($"{nameof(GetWindowElementAsync)} ended. hWnd: {hWnd:X8}");
+            }
+        }
+
+        public static ImmutableArray<AutomationElement> GetCachedPathToFocusedElement(IntPtr hWnd)
+        {
+            var root = AutomationElement.FromHandle(hWnd);
+            return GetCachedPathToFocusedElement(root);
+        }
+
+        public static ImmutableArray<AutomationElement> GetCachedPathToFocusedElement(AutomationElement root)
+        {
+            _logger.Debug($"{nameof(GetCachedPathToFocusedElement)} started.");
             try
             {
                 var cacheRequest = new CacheRequest();
                 cacheRequest.Add(AutomationElement.ControlTypeProperty);
-                cacheRequest.Add(AutomationElement.ClassNameProperty);
                 cacheRequest.Add(AutomationElement.NameProperty);
                 cacheRequest.AutomationElementMode = AutomationElementMode.Full;
                 using (cacheRequest.Activate())
                 {
-                    var root = AutomationElement.FromHandle(hWnd);
                     var focused = AutomationElement.FocusedElement;
                     if (root is null || focused is null)
                     {
@@ -35,7 +71,7 @@ namespace ClipTranslator.Infrastructure
                     {
                         for (var current = focused; current is not null; current = walker.GetParent(current, cacheRequest))
                         {
-                            _logger.Debug($"{current.Cached.ControlType.ProgrammaticName}, {current.Cached.ClassName}, {current.Cached.Name}");
+                            _logger.Debug($"{current.Cached.ControlType.ProgrammaticName}, \"{current.Cached.Name}\"");
                             path.Add(current);
                             if (Automation.Compare(current, root))
                             {
@@ -49,7 +85,7 @@ namespace ClipTranslator.Infrastructure
             }
             finally
             {
-                _logger.Debug($"{nameof(GetChachedPathToFocusedElement)} ended.");
+                _logger.Debug($"{nameof(GetCachedPathToFocusedElement)} ended.");
             }
         }
 
@@ -104,11 +140,68 @@ namespace ClipTranslator.Infrastructure
             return null;
         }
 
-        public static async Task SetFocusAsync(AutomationElement element, TimeoutWatcher tw, CancellationToken ct)
+        public static async Task<string?> GetSelectedTextAsync(AutomationElement element, CancellationToken ct)
         {
             while (true)
             {
-                tw.ThrowIfTimedOut();
+                ct.ThrowIfCancellationRequested();
+                var sb = new StringBuilder();
+                try
+                {
+                    var pattern = (TextPattern)element.GetCurrentPattern(TextPattern.Pattern);
+                    foreach (var range in pattern.GetSelection())
+                    {
+                        var tx = range.GetText(-1);
+                        if (tx is not null)
+                        {
+                            sb.Append(tx);
+                        }
+                    }
+                }
+                catch (ElementNotAvailableException) { }
+                catch (InvalidOperationException) { }
+                var text = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    return text;
+                }
+                await Task.Delay(10, ct);
+            }
+        }
+        public static async Task<AutomationElement> FindDocumentAsync(AutomationElement root, CancellationToken ct)
+        {
+            _logger.Debug($"{nameof(FindDocumentAsync)} started.");
+            try
+            {
+                var condition = new PropertyCondition(
+                        AutomationElement.ControlTypeProperty,
+                        ControlType.Document);
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var document = root.FindFirst(TreeScope.Descendants, condition);
+                        if (document is not null)
+                        {
+                            return document;
+                        }
+                    }
+                    catch (Exception) { }
+                    await Task.Delay(10, ct);
+                }
+            }
+            finally
+            {
+                _logger.Debug($"{nameof(FindDocumentAsync)} ended.");
+            }
+        }
+
+
+        public static async Task SetFocusAsync(AutomationElement element, CancellationToken ct)
+        {
+            while (true)
+            {
                 ct.ThrowIfCancellationRequested();
                 element.SetFocus();
                 await Task.Delay(10, ct);
@@ -146,7 +239,7 @@ namespace ClipTranslator.Infrastructure
             return false;
         }
 
-        public static async Task SetTextAsync(AutomationElement ae, string text, TimeoutWatcher tw, CancellationToken ct)
+        public static async Task SetTextAsync(AutomationElement ae, string text, CancellationToken ct)
         {
             _logger.Debug($"{nameof(SetTextAsync)} started");
             try
@@ -155,7 +248,6 @@ namespace ClipTranslator.Infrastructure
                 while (true)
                 {
                     count++;
-                    tw.ThrowIfTimedOut();
                     ct.ThrowIfCancellationRequested();
                     if (ae.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern))
                     {
@@ -193,6 +285,71 @@ namespace ClipTranslator.Infrastructure
                 var textPattern = (TextPattern)tp;
                 return textPattern.DocumentRange.GetText(-1);
             }
+            return null;
+        }
+
+        public static void SetWindowBounds(AutomationElement element, Rect bounds)
+        {
+            if (element.TryGetCurrentPattern(TransformPattern.Pattern, out object? tp))
+            {
+                var transform = (TransformPattern)tp;
+                if (transform.Current.CanMove)
+                {
+                    transform.Move(bounds.X, bounds.Y);
+                }
+                if (transform.Current.CanResize)
+                {
+                    transform.Resize(bounds.Width, bounds.Height);
+                }
+            }
+        }
+
+        public static async Task SetWindowBoundsAsync(AutomationElement element, Rect bounds, CancellationToken ct)
+        {
+            _logger.Debug($"{nameof(SetWindowBoundsAsync)} started.");
+            try
+            {
+                if (element.TryGetCurrentPattern(TransformPattern.Pattern, out object? tp))
+                {
+                    var transform = (TransformPattern)tp;
+                    var canMove = transform.Current.CanMove;
+                    var canResize = transform.Current.CanResize;
+
+                    while (true)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (canMove)
+                        {
+                            transform.Move(bounds.X, bounds.Y);
+                        }
+                        if (canResize)
+                        {
+                            transform.Resize(bounds.Width, bounds.Height);
+                        }
+                        var currentBounds = element.Current.BoundingRectangle;
+                        if (currentBounds == bounds)
+                        {
+                            return;
+                        }
+                        _logger.Debug($"Bounds set: {bounds}, current: {currentBounds}");
+                        await Task.Delay(100, ct);
+                    }
+                }
+            }
+            finally
+            {
+                _logger.Debug($"{nameof(SetWindowBoundsAsync)} ended.");
+            }
+        }
+
+        public static Rect? GetBoundingRectangle(AutomationElement element)
+        {
+            try
+            {
+                var bounds = element.Current.BoundingRectangle;
+                return bounds;
+            }
+            catch { }
             return null;
         }
 
